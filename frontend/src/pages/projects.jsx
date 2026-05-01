@@ -1,6 +1,110 @@
 import React, { useState, useEffect } from 'react';
-import { NavLink } from 'react-router-dom';
-import { projectAPI, userAPI } from '../api'; 
+import { NavLink, useNavigate } from 'react-router-dom';
+import { projectAPI, userAPI } from '../api';
+
+const navItems = [
+  { to: '/dashboard', icon: '▦', label: 'Dashboard' },
+  { to: '/projects', icon: '◈', label: 'Projects' },
+  { to: '/tasks', icon: '✓', label: 'Tasks' },
+  { to: '/users', icon: '◎', label: 'Users' },
+];
+
+const statusConfig = {
+  'Completed':   { color: '#00d4aa', bg: 'rgba(0,212,170,0.12)', border: 'rgba(0,212,170,0.2)' },
+  'In Progress': { color: '#38bdf8', bg: 'rgba(56,189,248,0.12)', border: 'rgba(56,189,248,0.2)' },
+  'Not Started': { color: '#fb923c', bg: 'rgba(251,146,60,0.12)', border: 'rgba(251,146,60,0.2)' },
+};
+
+const avatarColors = ['#00d4aa','#38bdf8','#818cf8','#fb923c','#f472b6','#a3e635'];
+
+const styles = `
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap');
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+
+  .devora-sidebar {
+    width: 240px; flex-shrink: 0;
+    background: rgba(255,255,255,0.018);
+    border-right: 1px solid rgba(255,255,255,0.06);
+    padding: 1.75rem 1.25rem;
+    display: flex; flex-direction: column;
+  }
+  .devora-main { flex: 1; padding: 2.5rem; overflow-y: auto; min-width: 0; }
+  .sidebar-overlay { display: none; }
+  .menu-btn { display: none; }
+  .devora-topbar {
+    display: none; align-items: center; justify-content: space-between;
+    padding: 1rem 1.25rem; background: #060810;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    position: sticky; top: 0; z-index: 50;
+  }
+  .logout-btn {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border-radius: 12px;
+    background: transparent; border: 1px solid transparent;
+    color: #475569; font-size: 14px; font-weight: 400;
+    cursor: pointer; transition: all 0.15s;
+    width: 100%; font-family: inherit; text-align: left;
+  }
+  .logout-btn:hover { background: rgba(239,68,68,0.1); border-color: rgba(239,68,68,0.2); color: #fca5a5; }
+  .proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+  .proj-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2.5rem; gap: 1rem; flex-wrap: wrap; }
+  .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  @media (max-width: 768px) {
+    .devora-sidebar {
+      position: fixed; top: 0; left: 0; bottom: 0;
+      z-index: 100; transform: translateX(-100%);
+      transition: transform 0.3s ease; width: 260px;
+    }
+    .devora-sidebar.open { transform: translateX(0); }
+    .sidebar-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 99; }
+    .menu-btn { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; background: rgba(0,212,170,0.1); border: 1px solid rgba(0,212,170,0.2); border-radius: 10px; cursor: pointer; color: #00d4aa; font-size: 18px; }
+    .devora-topbar { display: flex !important; }
+    .devora-main { padding: 1.5rem 1rem; }
+    .proj-grid { grid-template-columns: 1fr; }
+    .modal-grid { grid-template-columns: 1fr; }
+  }
+
+  .proj-card-input {
+    width: 100%; box-sizing: border-box;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px; padding: 12px 14px;
+    color: #f1f5f9; font-size: 14px; outline: none; font-family: inherit;
+    transition: border-color 0.2s;
+  }
+  .proj-card-input:focus { border-color: rgba(0,212,170,0.5); }
+  .proj-card-input::placeholder { color: #334155; }
+`;
+
+const Sidebar = ({ isOpen, onClose, onLogout }) => (
+  <>
+    {isOpen && <div className="sidebar-overlay" onClick={onClose} />}
+    <div className={`devora-sidebar${isOpen ? ' open' : ''}`}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: '2.5rem', paddingLeft: 4 }}>
+        <div style={{ width: 34, height: 34, background: 'linear-gradient(135deg,#00d4aa,#00b894)', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, boxShadow: '0 4px 16px rgba(0,212,170,0.4)', color: '#001a14' }}>◆</div>
+        <span style={{ fontWeight: 800, fontSize: 18, color: '#f1f5f9', letterSpacing: '-0.5px', fontFamily: "'Syne', sans-serif" }}>Devora</span>
+      </div>
+      <nav style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
+        {navItems.map(({ to, icon, label }) => (
+          <NavLink key={to} to={to} onClick={onClose} style={({ isActive }) => ({
+            display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderRadius: 12, textDecoration: 'none',
+            color: isActive ? '#b8fff4' : '#64748b', background: isActive ? 'rgba(0,212,170,0.15)' : 'transparent',
+            border: isActive ? '1px solid rgba(0,212,170,0.25)' : '1px solid transparent',
+            fontSize: 14, fontWeight: isActive ? 600 : 400, transition: 'all 0.15s',
+          })}>
+            <span style={{ fontSize: 14, width: 18, textAlign: 'center', color: '#00d4aa' }}>{icon}</span>{label}
+          </NavLink>
+        ))}
+      </nav>
+      <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '1rem', marginTop: '1rem' }}>
+        <button className="logout-btn" onClick={onLogout}>
+          <span style={{ fontSize: 14, width: 18, textAlign: 'center' }}>⎋</span> Logout
+        </button>
+      </div>
+    </div>
+  </>
+);
 
 const Projects = () => {
   const [projects, setProjects] = useState([]);
@@ -8,239 +112,171 @@ const Projects = () => {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [formData, setFormData] = useState({ id: '', name: '', description: '', status: 'Not Started', assignedTo: '' });
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const navigate = useNavigate();
 
-
-  const [formData, setFormData] = useState({
-    id: '',
-    name: '',
-    description: '',
-    status: 'Not Started',
-    assignedTo: ''
-  });
-
-  
   const loadData = async () => {
     try {
       setLoading(true);
-      const [resProjects, resUsers] = await Promise.all([
-        projectAPI.getAll(),
-        userAPI.getAll()
-      ]);
-      setProjects(resProjects.data.data);
-      setUsers(resUsers.data.data);
-    } catch (err) {
-      console.error("Fetch error:", err);
-      alert("Failed to load data");
-    } finally {
-      setLoading(false);
-    }
+      const [resP, resU] = await Promise.all([projectAPI.getAll(), userAPI.getAll()]);
+      setProjects(resP.data.data);
+      setUsers(resU.data.data);
+    } catch { alert('Failed to load data'); }
+    finally { setLoading(false); }
   };
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  useEffect(() => { loadData(); }, []);
 
- 
+  const handleLogout = () => { localStorage.removeItem('token'); navigate('/login'); };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const projectPayload = {
-        name: formData.name,
-        description: formData.description,
-        status: formData.status,
-        assignedTo: formData.assignedTo
-      };
-
-      if (isEditing) {
-        await projectAPI.update(formData.id, projectPayload);
-      } else {
-        await projectAPI.create(projectPayload);
-      }
-
-      setShowModal(false);
-      loadData(); 
-    } catch (err) {
-      alert(err.response?.data?.message || "Operation failed");
-    }
+      const payload = { name: formData.name, description: formData.description, status: formData.status, assignedTo: formData.assignedTo };
+      isEditing ? await projectAPI.update(formData.id, payload) : await projectAPI.create(payload);
+      setShowModal(false); loadData();
+    } catch (err) { alert(err.response?.data?.message || 'Operation failed'); }
   };
 
- 
   const handleDelete = async (id) => {
-    if (window.confirm("Are you sure you want to delete this project?")) {
-      try {
-        await projectAPI.delete(id);
-        loadData();
-      } catch (err) {
-        alert("Delete failed");
-      }
+    if (window.confirm('Delete this project?')) {
+      try { await projectAPI.delete(id); loadData(); }
+      catch { alert('Delete failed'); }
     }
   };
 
-  
   const openEditModal = (p) => {
-    setFormData({
-      id: p._id,
-      name: p.name,
-      description: p.description,
-      status: p.status,
-      assignedTo: p.assignedTo?._id || ''
-    });
-    setIsEditing(true);
-    setShowModal(true);
+    setFormData({ id: p._id, name: p.name, description: p.description, status: p.status, assignedTo: p.assignedTo?._id || '' });
+    setIsEditing(true); setShowModal(true);
   };
 
-  if (loading) return <div className="min-h-screen bg-[#0d0f14] text-white flex items-center justify-center font-bold">Loading Projects...</div>;
+  if (loading) return (
+    <div style={{ minHeight: '100vh', background: '#060810', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#f1f5f9', fontFamily: "'DM Sans',sans-serif" }}>
+      <div style={{ textAlign: 'center' }}>
+        <div style={{ width: 40, height: 40, border: '3px solid rgba(0,212,170,0.2)', borderTopColor: '#00d4aa', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 1rem' }} />
+        <p style={{ color: '#475569', fontSize: 14 }}>Loading...</p>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="flex min-h-screen bg-[#0d0f14] text-white font-sans">
-      
-      {/* Sidebar */}
-      <div className="w-64 bg-[#0d0f14] border-r border-gray-800 p-6 hidden md:block">
-        <div className="text-[#7c5dfa] text-2xl font-bold mb-10 flex items-center gap-2">
-          <i className="fas fa-bolt"></i> TaskFlow
-        </div>
-
-       <nav className="space-y-4 text-gray-400">
-  <NavLink to="/dashboard" className={({ isActive }) => 
-    `flex items-center gap-3 p-3 rounded-xl border transition-all ${isActive ? 'text-white bg-[#161b22] border-gray-700' : 'border-transparent hover:text-white'}`
-  }>
-    <i className="fas fa-th-large w-5 text-[#7c5dfa]"></i> Dashboard
-  </NavLink>
-
-  <NavLink to="/projects" className={({ isActive }) => 
-    `flex items-center gap-3 p-3 rounded-xl border transition-all ${isActive ? 'text-white bg-[#161b22] border-gray-700' : 'border-transparent hover:text-white'}`
-  }>
-    <i className="fas fa-briefcase w-5 text-[#7c5dfa]"></i> Projects
-  </NavLink>
-
-  <NavLink to="/tasks" className={({ isActive }) => 
-    `flex items-center gap-3 p-3 rounded-xl border transition-all ${isActive ? 'text-white bg-[#161b22] border-gray-700' : 'border-transparent hover:text-white'}`
-  }>
-    <i className="fas fa-check-double w-5 text-[#7c5dfa]"></i> Tasks
-  </NavLink>
-
-  <NavLink to="/users" className={({ isActive }) => 
-    `flex items-center gap-3 p-3 rounded-xl border transition-all ${isActive ? 'text-white bg-[#161b22] border-gray-700' : 'border-transparent hover:text-white'}`
-  }>
-    <i className="fas fa-users w-5 text-[#7c5dfa]"></i> Users
-  </NavLink>
-</nav>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-1 p-8 bg-[#090b0e] overflow-y-auto">
-        <div className="flex justify-between items-center mb-10">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Projects</h1>
-            <p className="text-gray-500 mt-1">{projects.length} active projects</p>
+    <>
+      <style>{styles}</style>
+      <div style={{ display: 'flex', minHeight: '100vh', background: '#060810', fontFamily: "'DM Sans','Inter',sans-serif", color: '#f1f5f9', flexDirection: 'column' }}>
+        {/* Mobile topbar */}
+        <div className="devora-topbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ width: 30, height: 30, background: 'linear-gradient(135deg,#00d4aa,#00b894)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, color: '#001a14' }}>◆</div>
+            <span style={{ fontWeight: 800, fontSize: 16, fontFamily: "'Syne', sans-serif", color: '#f1f5f9' }}>Devora</span>
           </div>
-          <button 
-            onClick={() => { setIsEditing(false); setFormData({name:'', description:'', status:'Not Started', assignedTo:''}); setShowModal(true); }}
-            className="bg-[#7c5dfa] hover:bg-[#6d4aff] px-6 py-2.5 rounded-xl font-semibold flex items-center gap-2 transition-all shadow-lg shadow-purple-500/20"
-          >
-            <i className="fas fa-plus text-sm"></i> New Project
-          </button>
+          <button className="menu-btn" onClick={() => setSidebarOpen(true)}>☰</button>
         </div>
 
-        {/* Projects Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {projects.map(p => (
-            <div key={p._id} className="bg-[#161b22] p-6 rounded-2xl border border-gray-800 hover:border-[#7c5dfa]/50 transition-all group relative">
-              <div className="flex justify-between items-start mb-4">
-                <h3 className="font-bold text-lg group-hover:text-[#7c5dfa] transition-colors">{p.name}</h3>
-                <span className={`text-[10px] uppercase font-bold px-2 py-1 rounded-md ${
-                  p.status === 'Completed' ? 'bg-green-500/10 text-green-500' : 
-                  p.status === 'In Progress' ? 'bg-blue-500/10 text-blue-500' : 'bg-orange-500/10 text-orange-500'
-                }`}>
-                  {p.status}
-                </span>
+        <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+          <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} onLogout={handleLogout} />
+
+          <div className="devora-main">
+            <div className="proj-header">
+              <div>
+                <h1 style={{ fontSize: 'clamp(22px, 4vw, 30px)', fontWeight: 800, margin: 0, letterSpacing: '-0.5px', color: '#f8fafc', fontFamily: "'Syne', sans-serif" }}>Projects</h1>
+                <p style={{ color: '#475569', fontSize: 14, marginTop: 6 }}>{projects.length} active projects</p>
               </div>
-              <p className="text-gray-500 text-sm leading-relaxed mb-6 h-12 overflow-hidden">{p.description}</p>
-              
-              <div className="flex justify-between items-center border-t border-gray-800 pt-4">
-                <div className="flex items-center gap-2 text-xs text-gray-400">
-                  <div className="w-7 h-7 bg-gradient-to-tr from-[#7c5dfa] to-[#927afc] rounded-full flex items-center justify-center text-[10px] text-white font-bold uppercase shadow-inner">
-                    {p.assignedTo?.name?.[0] || '?'}
+              <button
+                onClick={() => { setIsEditing(false); setFormData({ name: '', description: '', status: 'Not Started', assignedTo: '' }); setShowModal(true); }}
+                style={{ background: 'linear-gradient(135deg,#00d4aa,#00b894)', border: 'none', borderRadius: 14, padding: '11px 22px', color: '#001a14', fontSize: 14, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, boxShadow: '0 4px 20px rgba(0,212,170,0.3)', fontFamily: 'inherit', transition: 'all 0.2s', whiteSpace: 'nowrap' }}
+                onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-1px)'}
+                onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
+              >
+                <span style={{ fontSize: 16 }}>+</span> New Project
+              </button>
+            </div>
+
+            <div className="proj-grid">
+              {projects.map((p, i) => {
+                const sc = statusConfig[p.status] || statusConfig['Not Started'];
+                const avatarColor = avatarColors[i % avatarColors.length];
+                return (
+                  <div key={p._id} style={{
+                    background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)',
+                    borderRadius: 22, padding: '1.5rem', transition: 'all 0.2s', cursor: 'default',
+                  }}
+                    onMouseEnter={e => { e.currentTarget.style.borderColor = 'rgba(0,212,170,0.3)'; e.currentTarget.style.background = 'rgba(0,212,170,0.04)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+                    onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.07)'; e.currentTarget.style.background = 'rgba(255,255,255,0.03)'; e.currentTarget.style.transform = 'translateY(0)'; }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+                      <h3 style={{ fontSize: 16, fontWeight: 700, color: '#f1f5f9', margin: 0, flex: 1, marginRight: 12, fontFamily: "'Syne', sans-serif" }}>{p.name}</h3>
+                      <span style={{
+                        fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 8, whiteSpace: 'nowrap',
+                        color: sc.color, background: sc.bg, border: `1px solid ${sc.border}`,
+                        textTransform: 'uppercase', letterSpacing: '0.5px'
+                      }}>{p.status}</span>
+                    </div>
+                    <p style={{ color: '#64748b', fontSize: 13, lineHeight: 1.6, margin: '0 0 1.25rem', height: 40, overflow: 'hidden' }}>{p.description}</p>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ width: 28, height: 28, borderRadius: '50%', background: avatarColor, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#fff', textTransform: 'uppercase' }}>{p.assignedTo?.name?.[0] || '?'}</div>
+                        <span style={{ fontSize: 12, color: '#64748b', maxWidth: 80, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{p.assignedTo?.name || 'Unassigned'}</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 16 }}>
+                        <button onClick={() => openEditModal(p)} style={{ background: 'none', border: 'none', color: '#475569', cursor: 'pointer', fontSize: 14, padding: 4, transition: 'color 0.15s' }}
+                          onMouseEnter={e => e.target.style.color = '#38bdf8'} onMouseLeave={e => e.target.style.color = '#475569'}>✎</button>
+                        <button onClick={() => handleDelete(p._id)} style={{ background: 'none', border: 'none', color: '#475569', cursor: 'pointer', fontSize: 14, padding: 4, transition: 'color 0.15s' }}
+                          onMouseEnter={e => e.target.style.color = '#ef4444'} onMouseLeave={e => e.target.style.color = '#475569'}>✕</button>
+                      </div>
+                    </div>
                   </div>
-                  <span className="truncate max-w-[80px]">{p.assignedTo?.name || 'Guest'}</span>
-                </div>
-                <div className="flex gap-4 text-gray-500 text-sm">
-                  <button onClick={() => openEditModal(p)} className="hover:text-blue-400 transition-colors"><i className="fas fa-edit"></i></button>
-                  <button onClick={() => handleDelete(p._id)} className="hover:text-red-400 transition-colors"><i className="fas fa-trash-alt"></i></button>
-                </div>
-              </div>
+                );
+              })}
             </div>
-          ))}
-        </div>
-      </div>
-
-      {/*New/Edit Project */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-[#161b22] w-full max-w-md p-8 rounded-3xl border border-gray-700 shadow-2xl transform transition-all">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-bold">{isEditing ? 'Edit Project' : 'New Project'}</h2>
-              <button onClick={() => setShowModal(false)} className="text-gray-500 hover:text-white"><i className="fas fa-times"></i></button>
-            </div>
-            
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div>
-                <label className="text-gray-400 text-sm block mb-2 font-medium">Project Name</label>
-                <input 
-                  type="text" 
-                  className="w-full bg-[#0d1117] border border-gray-700 rounded-xl p-3 outline-none focus:border-[#7c5dfa] transition-all"
-                  value={formData.name}
-                  onChange={(e) => setFormData({...formData, name: e.target.value})}
-                  required
-                />
-              </div>
-              <div>
-                <label className="text-gray-400 text-sm block mb-2 font-medium">Description</label>
-                <textarea 
-                  className="w-full bg-[#0d1117] border border-gray-700 rounded-xl p-3 h-24 outline-none focus:border-[#7c5dfa] resize-none transition-all"
-                  value={formData.description}
-                  onChange={(e) => setFormData({...formData, description: e.target.value})}
-                ></textarea>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-gray-400 text-sm block mb-2 font-medium">Status</label>
-                  <select 
-                    className="w-full bg-[#0d1117] border border-gray-700 rounded-xl p-3 outline-none focus:border-[#7c5dfa] cursor-pointer"
-                    value={formData.status}
-                    onChange={(e) => setFormData({...formData, status: e.target.value})}
-                  >
-                    <option value="Not Started">Not Started</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Completed">Completed</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-gray-400 text-sm block mb-2 font-medium">Assigned To</label>
-                  <select 
-                    className="w-full bg-[#0d1117] border border-gray-700 rounded-xl p-3 outline-none focus:border-[#7c5dfa] cursor-pointer"
-                    value={formData.assignedTo}
-                    onChange={(e) => setFormData({...formData, assignedTo: e.target.value})}
-                    required
-                  >
-                    <option value="">Select User</option>
-                    {users.map(u => (
-                      <option key={u._id} value={u._id}>{u.name}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="flex gap-3 mt-6">
-                <button type="button" onClick={() => setShowModal(false)} className="flex-1 bg-gray-800 hover:bg-gray-700 py-3 rounded-xl font-bold transition-all">Cancel</button>
-                <button type="submit" className="flex-1 bg-[#7c5dfa] hover:bg-[#6d4aff] py-3 rounded-xl font-bold shadow-lg shadow-purple-500/20 transition-all">
-                  {isEditing ? 'Update Project' : 'Create Project'}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
-      )}
-    </div>
+
+        {/* Modal */}
+        {showModal && (
+          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem', zIndex: 50 }}>
+            <div style={{ background: '#0a0d14', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 28, padding: '2rem', width: '100%', maxWidth: 460, boxShadow: '0 40px 80px rgba(0,0,0,0.6)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.75rem' }}>
+                <h2 style={{ fontSize: 20, fontWeight: 800, margin: 0, color: '#f8fafc', fontFamily: "'Syne', sans-serif" }}>{isEditing ? 'Edit Project' : 'New Project'}</h2>
+                <button onClick={() => setShowModal(false)} style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: '#94a3b8', cursor: 'pointer', width: 30, height: 30, borderRadius: 8, fontSize: 14, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>✕</button>
+              </div>
+              <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+                {[{ label: 'Project Name', key: 'name', type: 'text', placeholder: 'Enter project name' }, { label: 'Description', key: 'description', type: 'textarea', placeholder: 'Brief description...' }].map(({ label, key, type, placeholder }) => (
+                  <div key={key}>
+                    <label style={{ display: 'block', color: '#64748b', fontSize: 12, fontWeight: 600, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{label}</label>
+                    {type === 'textarea' ? (
+                      <textarea value={formData[key]} onChange={e => setFormData({ ...formData, [key]: e.target.value })} placeholder={placeholder}
+                        className="proj-card-input" style={{ resize: 'none', height: 90 }} />
+                    ) : (
+                      <input type={type} value={formData[key]} onChange={e => setFormData({ ...formData, [key]: e.target.value })} placeholder={placeholder} required
+                        className="proj-card-input" />
+                    )}
+                  </div>
+                ))}
+                <div className="modal-grid">
+                  {[{ label: 'Status', key: 'status', options: [{ v: 'Not Started', l: 'Not Started' }, { v: 'In Progress', l: 'In Progress' }, { v: 'Completed', l: 'Completed' }] },
+                  { label: 'Assigned To', key: 'assignedTo', options: [{ v: '', l: 'Select user' }, ...users.map(u => ({ v: u._id, l: u.name }))] }].map(({ label, key, options }) => (
+                    <div key={key}>
+                      <label style={{ display: 'block', color: '#64748b', fontSize: 12, fontWeight: 600, marginBottom: 8, textTransform: 'uppercase', letterSpacing: '0.5px' }}>{label}</label>
+                      <select value={formData[key]} onChange={e => setFormData({ ...formData, [key]: e.target.value })} required={key === 'assignedTo'}
+                        className="proj-card-input" style={{ cursor: 'pointer' }}>
+                        {options.map(o => <option key={o.v} value={o.v} style={{ background: '#0a0d14' }}>{o.l}</option>)}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: 12, marginTop: '0.5rem' }}>
+                  <button type="button" onClick={() => setShowModal(false)} style={{ flex: 1, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '12px', color: '#94a3b8', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
+                  <button type="submit" style={{ flex: 1, background: 'linear-gradient(135deg,#00d4aa,#00b894)', border: 'none', borderRadius: 12, padding: '12px', color: '#001a14', fontSize: 14, fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 16px rgba(0,212,170,0.3)', fontFamily: 'inherit' }}>
+                    {isEditing ? 'Update' : 'Create Project'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+      </div>
+    </>
   );
 };
 
